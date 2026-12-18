@@ -1,0 +1,8 @@
+{
+  "name": "ci-practice",
+  "version": "1.0.0",
+  "description": "Tiny app for learning CI with GitHub Actions",
+  "scripts": {
+    "test": "node --test"
+  }
+}

@@ -1,0 +1,20 @@
+# LEVEL 1 — a "hello world" workflow.
+# In Level 2 you will replace this with the real test workflow.
+
+name: CI                     # name shown in the GitHub "Actions" tab
+
+on:                          # WHEN should this run?
+  push:                      # every time you push code to any branch
+
+jobs:                        # WHAT should run? (a workflow has 1 or more jobs)
+  hello:                     # job id (you pick the name)
+    runs-on: ubuntu-latest   # GitHub gives us a fresh Linux machine
+    steps:                   # commands run one after another
+      - name: Say hello
+        run: echo "Hello CI! 🎉"
+
+      - name: Show where we are
+        run: |
+          echo "Branch: ${{ github.ref_name }}"
+          echo "Commit: ${{ github.sha }}"
+          echo "Who pushed: ${{ github.actor }}"
