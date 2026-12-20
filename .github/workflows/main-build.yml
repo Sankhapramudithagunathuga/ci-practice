@@ -14,12 +14,25 @@ jobs:
           node-version: "22"
       - run: npm test
 
-  docker-build:
-    needs: unit-tests          # only runs if the tests pass
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Build the image
-        run: docker build -t ci-practice:${{ github.sha }} .
-      - name: Run the image
-        run: docker run --rm ci-practice:${{ github.sha }}
+    docker-build:
+      needs: unit-tests          # only runs if the tests pass
+      runs-on: ubuntu-latest
+      permissions:
+        contents: read           # read the code
+        packages: write          # push images to the registry
+      env:
+        IMAGE: ghcr.io/sankhapramudithagunathuga/ci-practice
+      steps:
+        - uses: actions/checkout@v4
+
+        - name: Build the image
+          run: docker build -t $IMAGE:${{ github.sha }} -t $IMAGE:latest .
+
+        - name: Run the image
+          run: docker run --rm $IMAGE:${{ github.sha }}
+
+        - name: Log in to the registry
+          run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
+
+        - name: Push the image
+          run: docker push --all-tags $IMAGE
