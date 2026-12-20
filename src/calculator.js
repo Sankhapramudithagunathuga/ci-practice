@@ -19,4 +19,8 @@ function divide(a, b) {
   return a / b;
 }
 
-module.exports = { add, subtract, multiply, divide };
+function power(a, b) {
+  return a ** b;   // bug: should be a ** b
+}
+
+module.exports = { add, subtract, multiply, divide, power };
