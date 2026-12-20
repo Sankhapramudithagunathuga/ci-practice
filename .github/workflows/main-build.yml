@@ -1,0 +1,25 @@
+name: Main Build
+
+on:
+  push:
+    branches: [main]           # a merge counts as a push to main
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm test
+
+  docker-build:
+    needs: unit-tests          # only runs if the tests pass
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the image
+        run: docker build -t ci-practice:${{ github.sha }} .
+      - name: Run the image
+        run: docker run --rm ci-practice:${{ github.sha }}
