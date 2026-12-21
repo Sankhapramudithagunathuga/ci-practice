@@ -1,0 +1,49 @@
+name: Release to Production
+
+on:
+  workflow_dispatch:           # adds a "Run workflow" button in the Actions tab
+    inputs:
+      version:
+        description: "Commit ID to release (copy it from staging /health)"
+        required: true
+
+jobs:
+  deploy-production:
+    runs-on: ubuntu-latest
+    environment: production    # waits here for approval
+    concurrency: production    # one release at a time
+    env:
+      VERSION: ${{ inputs.version }}
+      SERVER: ubuntu@${{ secrets.EC2_HOST }}
+    steps:
+      - name: Check the version
+        run: |
+          if [[ ! "$VERSION" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "Version must be the full 40-character commit ID"
+            exit 1
+          fi
+          echo "IMAGE=ghcr.io/sankhapramudithagunathuga/ci-practice:$VERSION" >> "$GITHUB_ENV"
+
+      - name: Set up SSH
+        env:
+          SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.EC2_KNOWN_HOSTS }}
+        run: |
+          mkdir -p ~/.ssh
+          echo "$SSH_KEY" > ~/.ssh/id_ed25519
+          echo "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/id_ed25519
+
+      - name: Deploy
+        run: |
+          ssh $SERVER "
+            set -e
+            sudo docker pull $IMAGE
+            sudo docker rm -f app || true
+            sudo docker run -d --name app --restart unless-stopped -p 80:3000 $IMAGE
+          "
+
+      - name: Smoke test
+        run: |
+          ssh $SERVER "curl --fail --silent --retry 10 --retry-delay 1 --retry-all-errors http://localhost/health" | tee health.json
+          grep "$VERSION" health.json
