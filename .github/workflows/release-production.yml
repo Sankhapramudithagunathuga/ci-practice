@@ -1,29 +1,53 @@
 name: Release to Production
 
 on:
-  workflow_dispatch:           # adds a "Run workflow" button in the Actions tab
-    inputs:
-      version:
-        description: "Commit ID to release (copy it from staging /health)"
-        required: true
+  workflow_dispatch:             # just a "Run workflow" button, no input
 
 jobs:
-  deploy-production:
+  find-version:
     runs-on: ubuntu-latest
-    environment: production    # waits here for approval
-    concurrency: production    # one release at a time
+    permissions:
+      actions: read              # read Main Build results
+      contents: read             # read commit messages
+    outputs:
+      version: ${{ steps.find.outputs.version }}
     env:
-      VERSION: ${{ inputs.version }}
-      SERVER: ubuntu@${{ secrets.EC2_HOST }}
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
     steps:
-      - name: Check the version
+      - name: Find the version on staging
+        id: find
         run: |
-          if [[ ! "$VERSION" =~ ^[0-9a-f]{40}$ ]]; then
-            echo "Version must be the full 40-character commit ID"
+          # The last commit that passed Main Build = what staging runs
+          VERSION=$(gh run list --repo "$REPO" --workflow main-build.yml --branch main \
+                    --status success --limit 1 --json headSha --jq '.[0].headSha // empty')
+
+          if [ -z "$VERSION" ]; then
+            echo "::error::No successful Main Build found"
             exit 1
           fi
-          echo "IMAGE=ghcr.io/sankhapramudithagunathuga/ci-practice:$VERSION" >> "$GITHUB_ENV"
 
+          MESSAGE=$(gh api "repos/$REPO/commits/$VERSION" --jq '.commit.message' | head -1)
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Releasing the version on staging"
+            echo "- Commit: \`$VERSION\`"
+            echo "- Message: $MESSAGE"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Check the image exists
+        run: docker manifest inspect ghcr.io/sankhapramudithagunathuga/ci-practice:${{ steps.find.outputs.version }} > /dev/null
+
+  deploy-production:
+    needs: find-version          # only runs if a version was found
+    runs-on: ubuntu-latest
+    environment: production      # waits here for approval
+    concurrency: production      # one release at a time
+    env:
+      VERSION: ${{ needs.find-version.outputs.version }}
+      IMAGE: ghcr.io/sankhapramudithagunathuga/ci-practice:${{ needs.find-version.outputs.version }}
+      SERVER: ubuntu@${{ secrets.EC2_HOST }}
+    steps:
       - name: Set up SSH
         env:
           SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
